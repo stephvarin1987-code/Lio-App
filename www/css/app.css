@@ -34,26 +34,23 @@ h2 { font-size: 17px; }
 .avatar span { position: absolute; right: -2px; bottom: -2px; width: 28px; height: 28px; border-radius: 50%; background: var(--forest); color: #fff; font-size: 16px; display: grid; place-items: center; box-shadow: var(--relief-s); }
 .avatar input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .tile { --acc: var(--forest); border-radius: var(--radius); padding: 14px; box-shadow: var(--relief); border: 1px solid rgba(255,255,255,.85); display: grid; gap: 2px; }
 .tile b { font-size: 28px; line-height: 1.1; color: var(--ink); }
 .tile small { color: var(--ink-soft); }
 .tile .ic { display: flex; align-items: center; gap: 8px; }
-.tile .ic svg { width: 24px; height: 24px; padding: 7px; border-radius: 14px; background: var(--acc); color: #fff; box-sizing: content-box; box-shadow: var(--relief-s); }
-.t-mint  { background: linear-gradient(160deg, #dbf0e7, var(--mint)); --acc: #4f9e86; }
-.t-teal  { background: linear-gradient(160deg, #d9ebf3, #bfdbe8); --acc: #4b8fb0; }
-.t-ice   { background: linear-gradient(160deg, #e3eff7, var(--sky)); --acc: #6a9cc4; }
-.t-lav   { background: linear-gradient(160deg, #e6e4f4, var(--lilac)); --acc: #7d79b8; }
-.t-wheat { background: linear-gradient(160deg, #f4e9cf, var(--wheat)); --acc: #b58b3c; }
-.t-sun   { background: linear-gradient(160deg, #fbefc4, var(--butter)); --acc: #d19a2a; }
-.t-sage  { background: linear-gradient(160deg, #dcebe0, var(--sage)); --acc: #5d9a77; }
+.t-mint  { background: linear-gradient(160deg, #dbf0e7, var(--mint)); --acc-l: #9fdcc6; --acc: #4f9e86; --acc-d: #2c6b57; }
+.t-teal  { background: linear-gradient(160deg, #d9ebf3, #bfdbe8); --acc-l: #9ccbe0; --acc: #4b8fb0; --acc-d: #2b5f7d; }
+.t-ice   { background: linear-gradient(160deg, #e3eff7, var(--sky)); --acc-l: #a9c9e6; --acc: #6a9cc4; --acc-d: #3c6a94; }
+.t-lav   { background: linear-gradient(160deg, #e6e4f4, var(--lilac)); --acc-l: #bcb8e6; --acc: #7d79b8; --acc-d: #4f4b8a; }
+.t-wheat { background: linear-gradient(160deg, #f4e9cf, var(--wheat)); --acc-l: #e6c98c; --acc: #b58b3c; --acc-d: #7d5a1a; }
+.t-sun   { background: linear-gradient(160deg, #fbefc4, var(--butter)); --acc-l: #f6d97a; --acc: #d19a2a; --acc-d: #8f6411; }
+.t-sage  { background: linear-gradient(160deg, #dcebe0, var(--sage)); --acc-l: #a9d4b8; --acc: #5d9a77; --acc-d: #356b50; }
 .t-wide { grid-column: 1 / -1; }
 
 .btn { border: 0; border-radius: 999px; padding: 13px 20px; font: inherit; font-weight: 800; color: #fff; background: linear-gradient(160deg, #6fb59d, var(--forest)); box-shadow: var(--relief-s); min-height: 48px; }
 .btn.ghost { background: linear-gradient(160deg, #fffaf0, #efe5d0); color: var(--ink); }
 .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .quick .btn { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 86px; font-size: 16px; border-radius: var(--radius); color: var(--ink); box-shadow: var(--relief); }
-.quick .btn svg { width: 30px; height: 30px; padding: 8px; border-radius: 15px; background: var(--acc, var(--forest)); color: #fff; box-sizing: content-box; box-shadow: var(--relief-s); }
 .quick .btn:nth-child(6n+1) { background: linear-gradient(160deg, #dbf0e7, var(--mint)); --acc: #4f9e86; }
 .quick .btn:nth-child(6n+2) { background: linear-gradient(160deg, #d9ebf3, #bfdbe8); --acc: #4b8fb0; }
 .quick .btn:nth-child(6n+3) { background: linear-gradient(160deg, #fbefc4, var(--butter)); --acc: #d19a2a; }
@@ -102,3 +99,38 @@ input[type=range] { padding: 0; min-height: 36px; accent-color: var(--forest); b
 .photo-row img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; box-shadow: var(--relief-s); border: 3px solid #fffaf0; }
 :focus-visible { outline: 3px solid #2d7a8c; outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) { .btn:active, .seg button:active { transform: scale(.97); } }
+
+/* ---------- Pâte à modeler : badges 3D ---------- */
+.clay { position: relative; display: grid; place-items: center; width: 46px; height: 46px; flex: 0 0 auto; border-radius: 17px;
+  background: radial-gradient(circle at 30% 25%, var(--acc-l, #9fdcc6), var(--acc, #4f9e86) 72%);
+  box-shadow: 0 5px 0 var(--acc-d, #2c6b57), 0 11px 14px rgba(70, 55, 20, .3), inset 0 3px 5px rgba(255,255,255,.55), inset 0 -5px 8px rgba(0,0,0,.16); }
+.clay::after { content: ""; position: absolute; left: 7px; top: 5px; width: 16px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.55); filter: blur(2px); transform: rotate(-28deg); }
+.clay svg { position: relative; z-index: 1; width: 26px; height: 26px; filter: drop-shadow(0 2px 1px rgba(0,0,0,.22)); }
+.tile .ic { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.tile .ic small { font-weight: 800; }
+
+/* ---------- Bento : tailles variées ---------- */
+.bento { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(118px, auto); grid-auto-flow: dense; gap: 12px; }
+.bento .tile { align-content: space-between; }
+.t-tall { grid-row: span 2; }
+.t-wide { grid-column: 1 / -1; }
+.t-tall b { font-size: 46px; }
+.t-wide b { font-size: 34px; }
+.tile small br + * { margin: 0; }
+.dots { display: inline-flex; gap: 5px; margin-right: 10px; vertical-align: middle; }
+.dots i { width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.55); box-shadow: inset 0 2px 3px rgba(0,0,0,.18); }
+.dots i.on { background: radial-gradient(circle at 30% 25%, #fff, var(--acc-l)); box-shadow: 0 2px 0 var(--acc-d), 0 4px 6px rgba(0,0,0,.2); }
+.quick .btn { gap: 8px; }
+
+/* ---------- Mouvement ---------- */
+@keyframes pop { from { opacity: 0; transform: translateY(18px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes dlg { from { opacity: 0; transform: translateY(24px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  #view.anim > *, #view.anim .tile, #view.anim .quick .btn { animation: pop .55s cubic-bezier(.2, .9, .3, 1.15) both; animation-delay: calc(var(--i, 0) * 55ms); }
+  #view.anim .tile > *, #view.anim .quick .btn > * { animation: pop .5s cubic-bezier(.2, .9, .3, 1.2) both; animation-delay: calc(var(--i, 0) * 55ms + 120ms); }
+  dialog[open] { animation: dlg .35s cubic-bezier(.2, .9, .3, 1.1); }
+  .tabs button { transition: background .3s, color .3s, box-shadow .3s, transform .25s cubic-bezier(.2, .9, .3, 1.4); }
+  .tabs button.on { transform: translateY(-3px); }
+  .tile, .quick .btn { transition: transform .2s; }
+  .tile:active, .quick .btn:active { transform: scale(.96); }
+}

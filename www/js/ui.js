@@ -2,7 +2,7 @@
 import { createStore, localIso } from './store.js';
 import { dayReport, weekReport, addDays, nextMeal, trend, handover } from './report.js';
 import { computeSchedule, applySchedule, askPermission } from './reminders.js';
-import { ICONS } from './icons.js';
+import { badge } from './icons.js';
 
 const store = createStore(window.localStorage);
 const view = document.getElementById('view');
@@ -234,8 +234,8 @@ function reschedule() {
 }
 
 // ---------- Ansichten ----------
-const tile = (cls, icon, label, big, small, wide = false) =>
-  `<div class="tile ${cls}${wide ? ' t-wide' : ''}"><span class="ic">${ICONS[icon]}<small>${label}</small></span><b>${big}</b><small>${small}</small></div>`;
+const tile = (cls, icon, label, big, small, size = '') =>
+  `<div class="tile ${cls} ${size}"><span class="ic">${badge(icon)}<small>${label}</small></span><b>${big}</b><small>${small}</small></div>`;
 
 function viewHeute() {
   const d = todayStr();
@@ -248,19 +248,22 @@ function viewHeute() {
   const nm = nextMeal(s.mealTimes);
   const left = nm ? `${Math.floor(nm.minutes / 60) ? Math.floor(nm.minutes / 60) + ' Std. ' : ''}${nm.minutes % 60} Min.` : '';
   const appt = store.listEntries({ type: 'appt' }).filter((e) => new Date(e.ts) > new Date())[0];
+  const lastMeal = store.listEntries({ from: d, to: d, type: 'meal' }).pop();
+  const medsToday = store.listEntries({ from: d, to: d, type: 'med' });
+  const sleepSpan = r.sleep && r.sleep.end ? `${r.sleep.start.slice(11, 16)} – ${r.sleep.end.slice(11, 16)} Uhr` : '';
   const goal = s.drinkGoal ? ` / ${s.drinkGoal} ml` : '';
   return `
     <section class="card hero"><label class="avatar"><img src="${s.photo || 'logo.svg'}" alt="Profilfoto von Lio"><span>+</span><input type="file" accept="image/*" id="photo" aria-label="Profilfoto ändern"></label><h1>${greeting()}, Lio!</h1><p>${fmtDay(d)}</p><button class="btn" data-go="eintrag">Eintrag machen</button></section>
-    <section class="grid2">
-      ${tile('t-mint', 'meal', 'Mahlzeiten', r.meals, `${r.totalMl} ml Sonde`)}
+    <section class="bento">
+      ${tile('t-mint', 'meal', 'Mahlzeiten', r.meals, `${r.totalMl} ml Sonde${lastMeal ? `<br>zuletzt ${lastMeal.ts.slice(11, 16)} Uhr` : ''}`, 't-tall')}
       ${tile('t-teal', 'drink', 'Flüssigkeit', `${r.fluidMl} ml`, `gesamt${goal}`)}
       ${tile('t-ice', 'diaper', 'Windeln', r.diapers.total, `Stuhl ${r.diapers.stool} · Pipi ${r.diapers.urine}`)}
-      ${tile('t-lav', 'sleep', 'Schlaf', r.sleep ? (r.sleep.quality ?? '–') + '/5' : '–', 'letzte Nacht')}
+      ${tile('t-lav', 'sleep', 'Schlaf', r.sleep ? (r.sleep.quality ?? '–') + '/5' : '–', r.sleep ? `<span class="dots">${[1, 2, 3, 4, 5].map((n) => `<i class="${n <= (r.sleep.quality || 0) ? 'on' : ''}"></i>`).join('')}</span>${sleepSpan}` : 'letzte Nacht noch nicht erfasst', 't-wide')}
       ${tile('t-wheat', 'seizure', 'Krämpfe', r.seizures, 'heute')}
-      ${tile('t-sage', 'bath', 'Zuletzt gebadet', bathAgo === null ? '–' : bathAgo === 0 ? 'heute' : 'vor ' + bathAgo + ' T.', '')}
-      ${tile('t-ice', 'med', 'Medikamente', r.meds, s.meds.length ? `von ${s.meds.length} geplant` : 'heute gegeben')}
+      ${tile('t-sage', 'bath', 'Gebadet', bathAgo === null ? '–' : bathAgo === 0 ? 'heute' : 'vor ' + bathAgo + ' T.', '')}
+      ${tile('t-ice', 'med', 'Medikamente', r.meds, medsToday.length ? medsToday.map((m) => esc(m.name)).join('<br>') : (s.meds.length ? `von ${s.meds.length} geplant` : 'heute gegeben'), 't-tall')}
       ${tile('t-sun', 'mood', 'Stimmung', r.mood === null ? '–' : r.mood + '/5', 'heute')}
-      ${tile('t-wheat', 'vitals', 'Messwerte', lastV ? [lastV.weight && lastV.weight + ' kg', lastV.temp && lastV.temp + ' °C'].filter(Boolean).join(' · ') || '–' : '–', lastV ? lastV.ts.slice(0, 10).split('-').reverse().join('.') : 'noch nichts erfasst', true)}
+      ${tile('t-wheat', 'vitals', 'Messwerte', lastV ? [lastV.weight && lastV.weight + ' kg', lastV.temp && lastV.temp + ' °C'].filter(Boolean).join('<br>') || '–' : '–', lastV ? lastV.ts.slice(0, 10).split('-').reverse().join('.') : 'noch nichts')}
     </section>
     <section class="card"><h2>Nächste Mahlzeit</h2>
       ${nm ? `<p><b style="font-size:22px">in ${left}</b> <span class="muted">um ${nm.time} Uhr</span></p>` : ''}
@@ -273,7 +276,7 @@ function viewHeute() {
 }
 
 function viewEintrag() {
-  const btn = (f, icon, label) => `<button class="btn" data-form="${f}">${ICONS[icon]}${label}</button>`;
+  const btn = (f, icon, label) => `<button class="btn" data-form="${f}">${badge(icon)}${label}</button>`;
   return `<section class="card"><h1>Eintrag</h1><p class="muted">Was ist gerade passiert?</p></section>
     <section class="quick">
       ${btn('meal', 'meal', 'Mahlzeit')}${btn('drink', 'drink', 'Trinken')}
@@ -359,10 +362,16 @@ function viewEinstellungen() {
       <input type="file" id="file" accept="application/json" hidden></section>`;
 }
 
-function render() {
+function render(animate = false) {
   view.innerHTML = { heute: viewHeute, eintrag: viewEintrag, berichte: viewBerichte, einstellungen: viewEinstellungen }[tab]();
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   bind();
+  if (animate) {
+    // gestaffeltes Einblenden aller Karten und Kacheln
+    view.classList.add('anim');
+    view.querySelectorAll(':scope > *, .tile, .quick .btn').forEach((el, i) => el.style.setProperty('--i', i));
+    setTimeout(() => view.classList.remove('anim'), 1200);
+  }
 }
 
 function bind() {
@@ -370,7 +379,7 @@ function bind() {
   view.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
     if (confirm('Diesen Eintrag löschen?')) { store.deleteEntry(b.dataset.del); reschedule(); render(); }
   }));
-  view.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.go; render(); window.scrollTo(0, 0); }));
+  view.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.go; render(true); window.scrollTo(0, 0); }));
   // Profilfoto wählen (Heute-Kopf oder Einstellungen)
   for (const id of ['#photo', '#photo2']) {
     const inp = view.querySelector(id);
@@ -478,6 +487,6 @@ function bind() {
   }
 }
 
-document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
-render();
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(true); window.scrollTo(0, 0); }));
+render(true);
 askPermission().then(reschedule).catch(() => {});
