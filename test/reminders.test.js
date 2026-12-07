@@ -62,3 +62,16 @@ test('médicament : rappel à l\'heure prévue (demain si passée)', () => {
 test('aucun médicament configuré : pas de rappel médicament', () => {
   assert.equal(computeSchedule(S, [], at('2026-12-07T13:00:00')).filter(r => r.kind === 'med').length, 0);
 });
+
+test('rendez-vous futur : rappel la veille 18:00 et 2 h avant', () => {
+  const entries = [{ id: 'a1', type: 'appt', ts: '2026-12-10T15:00:00', title: 'Kinderarzt' }];
+  const list = computeSchedule(S, entries, at('2026-12-07T13:00:00')).filter(r => r.kind === 'appt');
+  assert.equal(list.length, 2);
+  assert.ok(list.some(r => r.at.getDate() === 9 && r.at.getHours() === 18));
+  assert.ok(list.some(r => r.at.getDate() === 10 && r.at.getHours() === 13));
+});
+
+test('rendez-vous passé : aucun rappel', () => {
+  const entries = [{ id: 'a1', type: 'appt', ts: '2026-12-01T15:00:00', title: 'Alt' }];
+  assert.equal(computeSchedule(S, entries, at('2026-12-07T13:00:00')).filter(r => r.kind === 'appt').length, 0);
+});

@@ -64,3 +64,22 @@ test('réglages : photo vide par défaut, modifiable', () => {
   s.setSettings({ photo: 'data:image/jpeg;base64,AAA' });
   assert.equal(s.getSettings().photo, 'data:image/jpeg;base64,AAA');
 });
+
+test('updateEntry modifie les champs et garde id et type', () => {
+  const s = createStore(mem());
+  const e = s.addEntry('meal', { ts: '2026-12-07T08:00:00', ml: 100, food: 'A' });
+  s.updateEntry(e.id, { ts: '2026-12-07T08:30:00', ml: 120 });
+  const got = s.listEntries({})[0];
+  assert.equal(got.id, e.id);
+  assert.equal(got.type, 'meal');
+  assert.equal(got.ml, 120);
+  assert.equal(got.ts, '2026-12-07T08:30:00');
+  assert.equal(got.food, undefined);
+});
+
+test('updateEntry : id inconnu lève une erreur sans rien modifier', () => {
+  const s = createStore(mem());
+  s.addEntry('meal', { ts: '2026-12-07T08:00:00', ml: 100 });
+  assert.throws(() => s.updateEntry('nope', { ml: 5 }));
+  assert.equal(s.listEntries({})[0].ml, 100);
+});

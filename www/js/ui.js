@@ -1,6 +1,6 @@
 // ui.js — Oberfläche von Lio Tagesprotokoll (alle Texte auf Deutsch)
 import { createStore, localIso } from './store.js';
-import { dayReport, weekReport, addDays } from './report.js';
+import { dayReport, weekReport, addDays, nextMeal, trend, handover } from './report.js';
 import { computeSchedule, applySchedule, askPermission } from './reminders.js';
 import { ICONS } from './icons.js';
 
@@ -17,7 +17,7 @@ const nowDt = () => `${todayStr()}T${nowTime()}`;
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
-const TYPE_LABEL = { meal: 'Mahlzeit', drink: 'Trinken', diaper: 'Windel', sleep: 'Schlaf', seizure: 'Krampf', bath: 'Bad', nextmeal: 'Nächste Mahlzeit', med: 'Medikament', vitals: 'Messwerte', mood: 'Stimmung' };
+const TYPE_LABEL = { meal: 'Mahlzeit', drink: 'Trinken', diaper: 'Windel', sleep: 'Schlaf', seizure: 'Krampf', bath: 'Bad', nextmeal: 'Nächste Mahlzeit', med: 'Medikament', vitals: 'Messwerte', mood: 'Stimmung', appt: 'Termin' };
 
 // Beschreibung eines Eintrags für die Zeitleiste
 function describe(e) {
@@ -31,6 +31,7 @@ function describe(e) {
     case 'nextmeal': return `${esc(e.food || '')} ${e.ml ? e.ml + ' ml' : ''}${e.prepared === 'Ja' ? ' · gerichtet' : ''}`;
     case 'med': return `${esc(e.name || '')}${e.dose ? ' · ' + esc(e.dose) : ''}`;
     case 'vitals': return [e.weight && `${e.weight} kg`, e.temp && `${e.temp} °C`].filter(Boolean).join(' · ');
+    case 'appt': return `${esc(e.title || '')}${e.note ? ' · ' + esc(e.note) : ''}`;
     case 'mood': return `Stimmung ${e.score}/5${e.note ? ' · ' + esc(e.note) : ''}`;
     default: return '';
   }
@@ -112,6 +113,11 @@ function forms() {
       { n: 'temp', l: 'Temperatur (°C)', t: 'number', step: '0.1' },
       { n: 'note', l: 'Notiz', t: 'area' },
     ] },
+    appt: { title: 'Termin', fields: [
+      { n: 'when', l: 'Datum und Uhrzeit', t: 'datetime' },
+      { n: 'title', l: 'Wer / Was? (z. B. Kinderarzt)', t: 'text' },
+      { n: 'note', l: 'Fragen und Notizen für den Termin', t: 'area' },
+    ] },
     mood: { title: 'Stimmung', fields: [
       { n: 'time', l: 'Uhrzeit', t: 'time' },
       { n: 'score', l: 'Allgemeinzustand (1 = schlecht, 5 = sehr gut)', t: 'choice', o: SCALE },
@@ -139,9 +145,9 @@ function fieldHtml(f) {
   return `<div class="lbl">${f.l}<div class="seg" data-seg="${f.n}">${opts.map((o) => `<button type="button" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`;
 }
 
-function openForm(type) {
+function openForm(type, entry = null) {
   const def = forms()[type];
-  dlg.innerHTML = `<form method="dialog"><h2>${def.title}</h2>${def.fields.map(fieldHtml).join('')}
+  dlg.innerHTML = `<form method="dialog"><h2>${def.title}${entry ? ' bearbeiten' : ''}</h2>${def.fields.map(fieldHtml).join('')}
     <div class="row"><button class="btn ghost" value="cancel">Abbrechen</button><button class="btn" id="save" value="ok">Speichern</button></div></form>`;
 
   dlg.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
@@ -161,6 +167,22 @@ function openForm(type) {
     dlg.querySelector('#' + b.parentElement.dataset.presets).value = b.dataset.p;
   }));
 
+  // Bearbeiten: vorhandene Werte einsetzen
+  if (entry) {
+    for (const f of def.fields) {
+      const v = entryVal(type, f, entry);
+      if (v === undefined || v === null) continue;
+      const input = dlg.querySelector(`#f_${f.n}`);
+      if (f.t === 'choice' || f.t === 'bool') {
+        const want = f.t === 'bool' ? (v ? 'Ja' : 'Nein') : String(v);
+        dlg.querySelectorAll(`[data-seg="${f.n}"] button`).forEach((b) => b.classList.toggle('on', b.dataset.v === want));
+      } else if (input) {
+        input.value = v;
+        if (f.t === 'range') dlg.querySelector(`#${input.id}_v`).textContent = `${v} ml`;
+      }
+    }
+  }
+
   dlg.querySelector('#save').addEventListener('click', (ev) => {
     ev.preventDefault();
     const data = {};
@@ -171,15 +193,24 @@ function openForm(type) {
       if (f.t === 'range' && Number(v) === 0) v = undefined; // 0 = nicht angegeben
       if (v !== undefined && v !== '') data[f.n] = f.t === 'bool' ? v === 'Ja' : v;
     }
-    saveEntry(type, data);
+    saveEntry(type, data, entry);
     dlg.close();
   });
   dlg.showModal();
 }
 
 // Formularwerte → Eintrag (ts im lokalen Format)
-function saveEntry(type, d) {
-  let ts = `${todayStr()}T${d.time || nowTime()}:00`;
+// Wert eines Formularfelds aus einem vorhandenen Eintrag (für Bearbeiten)
+function entryVal(type, f, e) {
+  if (f.t === 'time') return e.ts.slice(11, 16);
+  if (type === 'sleep' && f.n === 'start') return e.ts.slice(0, 16);
+  if (type === 'sleep' && f.n === 'end') return e.end ? e.end.slice(0, 16) : undefined;
+  if (type === 'appt' && f.n === 'when') return e.ts.slice(0, 16);
+  return e[f.n];
+}
+
+function saveEntry(type, d, editing = null) {
+  let ts = `${editing ? editing.ts.slice(0, 10) : todayStr()}T${d.time || nowTime()}:00`;
   const extra = { ...d };
   delete extra.time;
   if (type === 'sleep') {
@@ -187,9 +218,11 @@ function saveEntry(type, d) {
     extra.end = (d.end || nowDt()) + ':00';
     delete extra.start;
   }
+  if (type === 'appt') { ts = (d.when || nowDt()) + ':00'; delete extra.when; }
   if (type === 'diaper') { extra.stool = !!d.stool; extra.urine = !!d.urine; }
   for (const k of ['ml', 'minutes', 'weight', 'temp', 'score']) if (extra[k] !== undefined) extra[k] = Number(extra[k]);
-  store.addEntry(type, { ...extra, ts });
+  if (editing) store.updateEntry(editing.id, { ...extra, ts });
+  else store.addEntry(type, { ...extra, ts });
   reschedule();
   render();
 }
@@ -212,6 +245,9 @@ function viewHeute() {
   const next = store.listEntries({ type: 'nextmeal' }).pop();
   const bathAgo = r.lastBath ? Math.round((new Date(d) - new Date(r.lastBath)) / 864e5) : null;
   const lastV = store.listEntries({ type: 'vitals' }).pop();
+  const nm = nextMeal(s.mealTimes);
+  const left = nm ? `${Math.floor(nm.minutes / 60) ? Math.floor(nm.minutes / 60) + ' Std. ' : ''}${nm.minutes % 60} Min.` : '';
+  const appt = store.listEntries({ type: 'appt' }).filter((e) => new Date(e.ts) > new Date())[0];
   const goal = s.drinkGoal ? ` / ${s.drinkGoal} ml` : '';
   return `
     <section class="card hero"><label class="avatar"><img src="${s.photo || 'logo.svg'}" alt="Profilfoto von Lio"><span>+</span><input type="file" accept="image/*" id="photo" aria-label="Profilfoto ändern"></label><h1>${greeting()}, Lio!</h1><p>${fmtDay(d)}</p><button class="btn" data-go="eintrag">Eintrag machen</button></section>
@@ -227,10 +263,12 @@ function viewHeute() {
       ${tile('t-wheat', 'vitals', 'Messwerte', lastV ? [lastV.weight && lastV.weight + ' kg', lastV.temp && lastV.temp + ' °C'].filter(Boolean).join(' · ') || '–' : '–', lastV ? lastV.ts.slice(0, 10).split('-').reverse().join('.') : 'noch nichts erfasst', true)}
     </section>
     <section class="card"><h2>Nächste Mahlzeit</h2>
+      ${nm ? `<p><b style="font-size:22px">in ${left}</b> <span class="muted">um ${nm.time} Uhr</span></p>` : ''}
       <p class="muted">${next ? describe(next) : 'Noch nichts geplant.'}</p>
       <button class="btn ghost" data-form="nextmeal">Planen</button></section>
+    ${appt ? `<section class="card"><h2>Nächster Termin</h2><p><b>${new Date(appt.ts).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}, ${appt.ts.slice(11, 16)} Uhr</b> · ${esc(appt.title || '')}</p>${appt.note ? `<p class="muted">${esc(appt.note)}</p>` : ''}<button class="btn ghost" data-edit="${appt.id}">Bearbeiten</button></section>` : ''}
     <section class="card"><h2>Verlauf heute</h2>
-      ${entries.length ? `<ul class="tl">${entries.map((e) => `<li><time>${e.ts.slice(11, 16)}</time><span><b>${TYPE_LABEL[e.type]}</b><br><span class="muted">${describe(e)}</span></span><button class="x" data-del="${e.id}" aria-label="Eintrag löschen">×</button></li>`).join('')}</ul>`
+      ${entries.length ? `<ul class="tl">${entries.map((e) => `<li><time>${e.ts.slice(11, 16)}</time><span data-edit="${e.id}" role="button" tabindex="0"><b>${TYPE_LABEL[e.type]}</b><br><span class="muted">${describe(e)}</span></span><button class="x" data-del="${e.id}" aria-label="Eintrag löschen">×</button></li>`).join('')}</ul>`
         : '<p class="muted">Noch keine Einträge. Tippe unten auf „Eintrag“.</p>'}</section>`;
 }
 
@@ -242,8 +280,36 @@ function viewEintrag() {
       ${btn('diaper', 'diaper', 'Windel')}${btn('sleep', 'sleep', 'Schlaf')}
       ${btn('seizure', 'seizure', 'Krampf')}${btn('bath', 'bath', 'Bad')}
       ${btn('med', 'med', 'Medikament')}${btn('vitals', 'vitals', 'Messwerte')}
-      ${btn('mood', 'mood', 'Stimmung')}${btn('nextmeal', 'next', 'Nächste Mahlzeit')}
+      ${btn('mood', 'mood', 'Stimmung')}${btn('nextmeal', 'next', 'Nächste Mahlzeit')}${btn('appt', 'appt', 'Termin')}
     </section>`;
+}
+
+let trendMetric = 'fluid';
+let trendDays = 7;
+
+// Diagramm als SVG: Balken (Flüssigkeit, Krämpfe) oder Linie (Schlaf, Gewicht)
+function chartSvg(data, metric) {
+  const W = 340, H = 150, padX = 10, padB = 24, padT = 12;
+  const vals = data.map((x) => x.value).filter((v) => v !== null);
+  if (!vals.length) return '<p class="muted">Noch keine Daten für diesen Zeitraum.</p>';
+  const bars = metric === 'fluid' || metric === 'seizures';
+  const max = Math.max(1, ...vals);
+  const min = bars ? 0 : Math.min(...vals) - 0.5;
+  const top = bars ? max : Math.max(...vals) + 0.5;
+  const n = data.length, step = (W - padX * 2) / n;
+  const y = (v) => padT + (1 - (v - min) / (top - min || 1)) * (H - padT - padB);
+  let shapes = '';
+  if (bars) {
+    shapes = data.map((x, i) => x.value === null ? '' : `<rect x="${padX + i * step + step * 0.15}" y="${y(x.value)}" width="${step * 0.7}" height="${H - padB - y(x.value)}" rx="4" fill="#7ebca3"/>`).join('');
+  } else {
+    const pts = data.map((x, i) => x.value === null ? null : [padX + i * step + step / 2, y(x.value)]).filter(Boolean);
+    shapes = `<polyline points="${pts.map((q) => q.join(',')).join(' ')}" fill="none" stroke="#4b8fb0" stroke-width="3" stroke-linejoin="round"/>` + pts.map((q) => `<circle cx="${q[0]}" cy="${q[1]}" r="4" fill="#d19a2a"/>`).join('');
+  }
+  const lbl = (i) => data[i].date.slice(5).split('-').reverse().join('.');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Verlauf">${shapes}
+    <text x="${padX}" y="${H - 6}" font-size="11" fill="#6d7a6f">${lbl(0)}</text>
+    <text x="${W - padX}" y="${H - 6}" font-size="11" fill="#6d7a6f" text-anchor="end">${lbl(n - 1)}</text>
+    <text x="${W - padX}" y="${padT}" font-size="11" fill="#6d7a6f" text-anchor="end">max ${bars ? max : top - 0.5}</text></svg>`;
 }
 
 function viewBerichte() {
@@ -255,6 +321,12 @@ function viewBerichte() {
     <section class="card"><h2>Flüssigkeit der Woche (Ø ${w.avgFluid} ml/Tag)</h2>
       <div class="bars">${w.days.map((x) => `<div><span>${x.fluidMl}</span><i style="height:${Math.round((x.fluidMl / max) * 90)}px"></i><span>${new Date(x.date + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short' })}</span></div>`).join('')}</div>
       ${w.flags.map((f) => `<p class="flag">${esc(f)}</p>`).join('')}</section>
+    <section class="card"><h2>Trends</h2>
+      <div class="chips" style="margin:8px 0">${[['fluid', 'Flüssigkeit'], ['sleep', 'Schlaf'], ['seizures', 'Krämpfe'], ['weight', 'Gewicht']].map(([k, l]) => `<button data-metric="${k}" class="${trendMetric === k ? 'on' : ''}">${l}</button>`).join('')}
+        ${[7, 30].map((n) => `<button data-days="${n}" class="${trendDays === n ? 'on' : ''}">${n} Tage</button>`).join('')}</div>
+      ${chartSvg(trend(store, d, trendDays, trendMetric), trendMetric)}</section>
+    <section class="card"><h2>Übergabe an Betreuer</h2><p class="muted">Alles Wichtige des Tages in 30 Sekunden.</p>
+      <button class="btn" id="handover">Übergabe anzeigen</button></section>
     <section class="card"><h2>Arztbericht</h2><p class="muted">PDF der letzten 7 Tage zum Teilen oder Ausdrucken.</p>
       <button class="btn" id="pdf">PDF erstellen</button></section>`;
 }
@@ -310,6 +382,31 @@ function bind() {
   }
   const rm = view.querySelector('#rmphoto');
   if (rm) rm.addEventListener('click', () => { store.setSettings({ photo: '' }); render(); });
+  // Eintrag bearbeiten (Antippen in der Zeitleiste oder im Terminblock)
+  view.querySelectorAll('[data-edit]').forEach((el) => el.addEventListener('click', () => {
+    const e = store.listEntries({}).find((x) => x.id === el.dataset.edit);
+    if (e) openForm(e.type, e);
+  }));
+  // Trends: Messwert und Zeitraum wählen
+  view.querySelectorAll('[data-metric]').forEach((b) => b.addEventListener('click', () => { trendMetric = b.dataset.metric; render(); }));
+  view.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => { trendDays = Number(b.dataset.days); render(); }));
+  // Übergabe an Betreuer
+  const ho = view.querySelector('#handover');
+  if (ho) ho.addEventListener('click', () => {
+    const text = handover(store);
+    dlg.innerHTML = `<form method="dialog"><h2>Übergabe</h2><pre style="white-space:pre-wrap;font:inherit;margin:0">${esc(text)}</pre>
+      <div class="row"><button class="btn ghost" value="cancel">Schließen</button><button class="btn" id="share" value="x">Teilen</button></div></form>`;
+    dlg.querySelector('#share').addEventListener('click', async (ev) => {
+      ev.preventDefault();
+      const P = window.Capacitor?.Plugins;
+      try {
+        if (P?.Share) await P.Share.share({ title: 'Übergabe Lio', text });
+        else if (navigator.share) await navigator.share({ title: 'Übergabe Lio', text });
+        else { await navigator.clipboard.writeText(text); alert('Text kopiert.'); }
+      } catch { /* abgebrochen */ }
+    });
+    dlg.showModal();
+  });
   const pdf = view.querySelector('#pdf');
   if (pdf) pdf.addEventListener('click', async () => {
     const { exportDoctorPdf } = await import('./pdf.js');

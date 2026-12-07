@@ -45,6 +45,17 @@ export function computeSchedule(settings, entries, now = new Date()) {
     title: 'Medikament', body: `${m.name}${m.dose ? ' – ' + m.dose : ''}`,
   }));
 
+  // Rendez-vous à venir : la veille à 18:00 et 2 h avant (max. 10 rendez-vous)
+  entries.filter(e => e.type === 'appt' && new Date(e.ts) > now)
+    .sort((a, b) => a.ts.localeCompare(b.ts)).slice(0, 10).forEach((e, i) => {
+      const t = new Date(e.ts);
+      const eve = new Date(t); eve.setDate(eve.getDate() - 1); eve.setHours(18, 0, 0, 0);
+      const before = new Date(t.getTime() - 120 * MIN);
+      const hh = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+      if (eve > now) list.push({ id: 600 + i * 2, kind: 'appt', at: eve, title: 'Termin morgen', body: `${e.title || 'Termin'} um ${hh}` });
+      if (before > now) list.push({ id: 601 + i * 2, kind: 'appt', at: before, title: 'Termin in 2 Stunden', body: `${e.title || 'Termin'} um ${hh}` });
+    });
+
   // Coucher / réveil
   list.push({ id: 400, kind: 'bedtime', at: nextAt(settings.bedtime, now), title: 'Schlafenszeit', body: 'Abendroutine für Lio starten.' });
   list.push({ id: 401, kind: 'wakeup', at: nextAt(settings.wakeup, now), title: 'Aufwachzeit', body: 'Aufwachzeit und Schlafqualität eintragen.' });

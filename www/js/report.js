@@ -43,7 +43,8 @@ export function dayReport(store, date) {
     seizures: seizures.length,
     lastBath,
   };
-  r.text = entries.length === 0 && !sleepEntry
+  const real = entries.filter(e => e.type !== 'appt' && e.type !== 'nextmeal');
+  r.text = real.length === 0 && !sleepEntry
     ? `${date}: keine Einträge.`
     : [
         `${date}: ${r.meals} Mahlzeiten (${r.totalMl} ml)` + (r.refluxCount ? `, Rückfluss bei ${r.refluxCount}` : ''),
@@ -72,4 +73,69 @@ export function weekReport(store, endDate) {
   if (refl >= 3) flags.push(`Rückfluss ${refl}× in 7 Tagen`);
   if (days.some(d => d.sleep && d.sleep.quality !== null && d.sleep.quality <= 2)) flags.push('Schlechte Nächte vorhanden');
   return { days, avgMl, avgFluid, seizureCount, flags };
+}
+
+// Prochain repas selon les horaires réglés : {time:'HH:MM', minutes} ou null
+export function nextMeal(mealTimes, now = new Date()) {
+  if (!mealTimes || !mealTimes.length) return null;
+  let best = null;
+  for (const t of mealTimes) {
+    const [h, m] = t.split(':').map(Number);
+    const d = new Date(now);
+    d.setHours(h, m, 0, 0);
+    if (d <= now) d.setDate(d.getDate() + 1);
+    const minutes = Math.round((d - now) / 60000);
+    if (!best || minutes < best.minutes) best = { time: t, minutes };
+  }
+  return best;
+}
+
+// Courbe de tendance : une valeur par jour (null = pas de donnée) pour fluid | sleep | seizures | weight
+export function trend(store, endDate, days, metric) {
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const date = addDays(endDate, -i);
+    const r = dayReport(store, date);
+    let value = null;
+    if (metric === 'fluid') value = r.fluidMl;
+    else if (metric === 'seizures') value = r.seizures;
+    else if (metric === 'sleep') value = r.sleep ? r.sleep.quality : null;
+    else if (metric === 'weight') value = r.vitals ? r.vitals.weight : null;
+    out.push({ date, value });
+  }
+  return out;
+}
+
+// Texte de transmission pour un soignant (à lire ou partager)
+export function handover(store, now = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  const date = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+  const hhmm = (ts) => ts.slice(11, 16);
+  const r = dayReport(store, date);
+  const last = (type) => store.listEntries({ type }).pop();
+  const lines = [`Übergabe Lio – ${date.split('-').reverse().join('.')} ${p(now.getHours())}:${p(now.getMinutes())}`];
+
+  const meal = last('meal');
+  lines.push(meal
+    ? `Letzte Mahlzeit: ${hhmm(meal.ts)} – ${meal.ml || '?'} ml${meal.food ? ' (' + meal.food + ')' : ''}${meal.tolerance ? ', ' + meal.tolerance + ' vertragen' : ''}${meal.reflux === 'Ja' ? ', Rückfluss' : meal.reflux === 'Nein' ? ', kein Rückfluss' : ''}`
+    : 'Letzte Mahlzeit: noch keine erfasst');
+
+  const nm = last('nextmeal');
+  if (nm) lines.push(`Nächste Mahlzeit: ${nm.food || '–'}${nm.ml ? ', ' + nm.ml + ' ml' : ''}${nm.prepared === 'Ja' ? ' (gerichtet)' : ' (noch nicht gerichtet)'}`);
+
+  const d = last('diaper');
+  lines.push(d ? `Letzte Windel: ${hhmm(d.ts)}${d.stool ? ' (Stuhlgang)' : d.urine ? ' (Pipi)' : ''}` : 'Letzte Windel: noch keine erfasst');
+
+  const b = last('bath');
+  lines.push(b ? `Zuletzt gebadet: ${b.ts.slice(0, 10).split('-').reverse().join('.')}` : 'Zuletzt gebadet: noch nicht erfasst');
+
+  const sz = store.listEntries({ from: date, to: date, type: 'seizure' }).pop();
+  lines.push(sz ? `Letzter Krampf heute: ${hhmm(sz.ts)}, ${sz.minutes || '?'} Min, Stärke ${sz.intensity ?? '–'}/5` : 'Krämpfe heute: keine');
+
+  const meds = store.listEntries({ from: date, to: date, type: 'med' });
+  lines.push(`Medikamente heute: ${meds.length ? meds.map(m => `${m.name} ${hhmm(m.ts)}`).join(', ') : 'keine gegeben'}`);
+
+  if (r.sleep) lines.push(`Schlaf letzte Nacht: Qualität ${r.sleep.quality ?? '–'}/5`);
+  lines.push(`Heute gesamt: ${r.meals} Mahlzeiten, ${r.totalMl} ml Sonde, ${r.drinkMl} ml Trinken`);
+  return lines.join('\n');
 }

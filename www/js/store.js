@@ -44,6 +44,14 @@ export function createStore(storage) {
           && (!to || day(e.ts) <= to))
         .sort((a, b) => a.ts.localeCompare(b.ts));
     },
+    // Remplace le contenu d'une entrée (id et type conservés)
+    updateEntry(id, data) {
+      const d = load();
+      const i = d.entries.findIndex(e => e.id === id);
+      if (i < 0) throw new Error('Eintrag nicht gefunden');
+      d.entries[i] = { id, type: d.entries[i].type, ...data };
+      save(d);
+    },
     deleteEntry(id) {
       const d = load();
       d.entries = d.entries.filter(e => e.id !== id);
