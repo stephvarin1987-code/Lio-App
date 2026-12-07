@@ -1,0 +1,52 @@
+// Tests du module store (stockage en mémoire injecté)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createStore } from '../www/js/store.js';
+
+const mem = () => { const d = {}; return { getItem: k => d[k] ?? null, setItem: (k, v) => { d[k] = String(v); } }; };
+
+test('addEntry puis listEntries renvoie l\'entrée', () => {
+  const s = createStore(mem());
+  const e = s.addEntry('meal', { ml: 120, ts: '2026-12-07T08:00:00' });
+  assert.equal(s.listEntries({}).length, 1);
+  assert.equal(s.listEntries({})[0].id, e.id);
+});
+
+test('listEntries filtre par jour et par type', () => {
+  const s = createStore(mem());
+  s.addEntry('meal', { ts: '2026-12-07T08:00:00' });
+  s.addEntry('diaper', { ts: '2026-12-07T09:00:00' });
+  s.addEntry('meal', { ts: '2026-12-08T08:00:00' });
+  assert.equal(s.listEntries({ from: '2026-12-07', to: '2026-12-07' }).length, 2);
+  assert.equal(s.listEntries({ type: 'meal' }).length, 2);
+});
+
+test('deleteEntry supprime', () => {
+  const s = createStore(mem());
+  const e = s.addEntry('bath', { ts: '2026-12-07T18:00:00' });
+  s.deleteEntry(e.id);
+  assert.equal(s.listEntries({}).length, 0);
+});
+
+test('importJson invalide lève et ne modifie pas les données', () => {
+  const s = createStore(mem());
+  s.addEntry('meal', { ts: '2026-12-07T08:00:00' });
+  assert.throws(() => s.importJson('pas du json'));
+  assert.throws(() => s.importJson('{"entries":"x"}'));
+  assert.equal(s.listEntries({}).length, 1);
+});
+
+test('export puis import restaure', () => {
+  const a = createStore(mem());
+  a.addEntry('meal', { ts: '2026-12-07T08:00:00', ml: 90 });
+  const b = createStore(mem());
+  b.importJson(a.exportJson());
+  assert.equal(b.listEntries({})[0].ml, 90);
+});
+
+test('settings : valeurs par défaut et mise à jour', () => {
+  const s = createStore(mem());
+  assert.equal(s.getSettings().bathDays, 3);
+  s.setSettings({ bathDays: 2 });
+  assert.equal(s.getSettings().bathDays, 2);
+});

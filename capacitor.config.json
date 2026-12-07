@@ -1,0 +1,7 @@
+{
+  "appId": "de.runpixels.lio",
+  "appName": "Lio Tagesprotokoll",
+  "webDir": "www",
+  "android": { "allowMixedContent": false },
+  "plugins": { "LocalNotifications": { "smallIcon": "ic_stat_icon_config_sample", "iconColor": "#4f9ea3" } }
+}
