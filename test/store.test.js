@@ -50,3 +50,10 @@ test('settings : valeurs par défaut et mise à jour', () => {
   s.setSettings({ bathDays: 2 });
   assert.equal(s.getSettings().bathDays, 2);
 });
+
+test('réglages : repas types et médicaments vides par défaut', () => {
+  const s = createStore(mem());
+  assert.deepEqual(s.getSettings().presets, []);
+  assert.deepEqual(s.getSettings().meds, []);
+  assert.equal(s.getSettings().drinkGoal, 0);
+});

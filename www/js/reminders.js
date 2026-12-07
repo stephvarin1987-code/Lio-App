@@ -39,6 +39,12 @@ export function computeSchedule(settings, entries, now = new Date()) {
     list.push({ id: 300, kind: 'bath', at: bAt, title: 'Baden', body: `Lio wurde seit ${settings.bathDays} Tagen oder mehr nicht gebadet.` });
   }
 
+  // Médicaments : id 500+index, à l'heure prévue de chacun
+  (settings.meds || []).forEach((m, i) => list.push({
+    id: 500 + i, kind: 'med', at: nextAt(m.time, now),
+    title: 'Medikament', body: `${m.name}${m.dose ? ' – ' + m.dose : ''}`,
+  }));
+
   // Coucher / réveil
   list.push({ id: 400, kind: 'bedtime', at: nextAt(settings.bedtime, now), title: 'Schlafenszeit', body: 'Abendroutine für Lio starten.' });
   list.push({ id: 401, kind: 'wakeup', at: nextAt(settings.wakeup, now), title: 'Aufwachzeit', body: 'Aufwachzeit und Schlafqualität eintragen.' });

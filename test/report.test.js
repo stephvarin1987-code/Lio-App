@@ -57,3 +57,31 @@ test('rapport hebdo : 7 jours et moyenne', () => {
   assert.equal(w.days.length, 7);
   assert.equal(w.avgMl, 100);
 });
+
+test('hydratation : boissons ajoutées au total des liquides', () => {
+  const s = createStore(mem());
+  s.addEntry('meal', { ts: '2026-12-07T08:00:00', ml: 150 });
+  s.addEntry('drink', { ts: '2026-12-07T10:00:00', ml: 100, what: 'Wasser' });
+  const r = dayReport(s, '2026-12-07');
+  assert.equal(r.drinkMl, 100);
+  assert.equal(r.fluidMl, 250);
+});
+
+test('humeur, médicaments et mesures du jour', () => {
+  const s = createStore(mem());
+  s.addEntry('mood', { ts: '2026-12-07T18:00:00', score: 4 });
+  s.addEntry('med', { ts: '2026-12-07T08:00:00', name: 'Vitamin D' });
+  s.addEntry('vitals', { ts: '2026-12-07T09:00:00', weight: 14.2, temp: 36.8 });
+  const r = dayReport(s, '2026-12-07');
+  assert.equal(r.mood, 4);
+  assert.equal(r.meds, 1);
+  assert.equal(r.vitals.weight, 14.2);
+  assert.equal(r.vitals.temp, 36.8);
+});
+
+test('jour sans humeur ni mesure : valeurs nulles', () => {
+  const r = dayReport(createStore(mem()), '2026-12-07');
+  assert.equal(r.mood, null);
+  assert.equal(r.vitals, null);
+  assert.equal(r.fluidMl, 0);
+});

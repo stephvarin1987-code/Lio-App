@@ -9,6 +9,9 @@ export const DEFAULT_SETTINGS = {
   bedtime: '20:30',
   wakeup: '07:00',
   remindersOn: true,
+  presets: [],         // repas types (noms) utilisables dans le formulaire Mahlzeit
+  meds: [],            // médicaments [{name, dose, time}]
+  drinkGoal: 0,        // objectif de liquides par jour en ml (0 = aucun)
 };
 
 // Crée un store au-dessus d'un adaptateur {getItem,setItem} (localStorage en prod)

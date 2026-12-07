@@ -49,3 +49,16 @@ test('ids stables et uniques', () => {
   const list = computeSchedule(S, [], at('2026-12-07T13:00:00'));
   assert.equal(new Set(list.map(r => r.id)).size, list.length);
 });
+
+test('médicament : rappel à l\'heure prévue (demain si passée)', () => {
+  const s = { ...S, meds: [{ name: 'Vitamin D', dose: '1 Tropfen', time: '09:00' }] };
+  const list = computeSchedule(s, [], at('2026-12-07T13:00:00'));
+  const med = list.find(r => r.kind === 'med');
+  assert.equal(med.at.getDate(), 8);
+  assert.equal(med.at.getHours(), 9);
+  assert.match(med.body, /Vitamin D/);
+});
+
+test('aucun médicament configuré : pas de rappel médicament', () => {
+  assert.equal(computeSchedule(S, [], at('2026-12-07T13:00:00')).filter(r => r.kind === 'med').length, 0);
+});

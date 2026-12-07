@@ -24,19 +24,19 @@ export async function buildDoctorPdf(store, from, to) {
   doc.setFontSize(18); doc.text('Tagesprotokoll – Lio', 14, y); y += 8;
   doc.setFontSize(10); doc.text(`Zeitraum: ${fmt(from)} bis ${fmt(to)}`, 14, y); y += 8;
 
-  const cols = [14, 40, 70, 105, 140, 165];
+  const cols = [14, 36, 58, 84, 110, 142, 166];
   doc.setFont(undefined, 'bold');
-  ['Datum', 'Mahlzeiten', 'Menge (ml)', 'Stuhl / Pipi', 'Schlaf (1-5)', 'Krämpfe'].forEach((h, i) => doc.text(h, cols[i], y));
+  ['Datum', 'Mahlzeiten', 'Sonde (ml)', 'Trinken (ml)', 'Stuhl / Pipi', 'Schlaf (1-5)', 'Krämpfe'].forEach((h, i) => doc.text(h, cols[i], y));
   doc.setFont(undefined, 'normal'); y += 2; doc.line(14, y, 196, y); y += 6;
 
   for (const d of w.days) {
-    [fmt(d.date), String(d.meals), String(d.totalMl), `${d.diapers.stool} / ${d.diapers.urine}`,
+    [fmt(d.date), String(d.meals), String(d.totalMl), String(d.drinkMl), `${d.diapers.stool} / ${d.diapers.urine}`,
       d.sleep ? String(d.sleep.quality ?? '–') : '–', String(d.seizures)]
       .forEach((t, i) => doc.text(t, cols[i], y));
     y += 7;
   }
   y += 4;
-  doc.setFont(undefined, 'bold'); doc.text(`Durchschnitt Trinkmenge: ${w.avgMl} ml/Tag`, 14, y); y += 7;
+  doc.setFont(undefined, 'bold'); doc.text(`Durchschnitt Flüssigkeit gesamt: ${w.avgFluid} ml/Tag`, 14, y); y += 7;
   doc.setFont(undefined, 'normal');
   if (w.flags.length) { doc.text('Auffälligkeiten:', 14, y); y += 6; w.flags.forEach((f) => { doc.text('- ' + f, 18, y); y += 6; }); }
   else doc.text('Keine Auffälligkeiten erfasst.', 14, y);

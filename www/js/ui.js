@@ -2,6 +2,7 @@
 import { createStore, localIso } from './store.js';
 import { dayReport, weekReport, addDays } from './report.js';
 import { computeSchedule, applySchedule, askPermission } from './reminders.js';
+import { ICONS } from './icons.js';
 
 const store = createStore(window.localStorage);
 const view = document.getElementById('view');
@@ -16,83 +17,137 @@ const nowDt = () => `${todayStr()}T${nowTime()}`;
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
-const TYPE_LABEL = { meal: 'Mahlzeit', diaper: 'Windel', sleep: 'Schlaf', seizure: 'Krampf', bath: 'Bad', nextmeal: 'Nächste Mahlzeit' };
+const TYPE_LABEL = { meal: 'Mahlzeit', drink: 'Trinken', diaper: 'Windel', sleep: 'Schlaf', seizure: 'Krampf', bath: 'Bad', nextmeal: 'Nächste Mahlzeit', med: 'Medikament', vitals: 'Messwerte', mood: 'Stimmung' };
 
 // Beschreibung eines Eintrags für die Zeitleiste
 function describe(e) {
   switch (e.type) {
     case 'meal': return `${e.ml || '?'} ml${e.food ? ' · ' + esc(e.food) : ''}${e.reflux === 'Ja' ? ' · Rückfluss' : ''}${e.speed ? ' · ' + esc(e.speed) : ''}`;
+    case 'drink': return `${e.ml || '?'} ml${e.what ? ' · ' + esc(e.what) : ''}`;
     case 'diaper': return [e.stool && 'Stuhlgang', e.urine && 'Pipi'].filter(Boolean).join(' + ') || 'frische Windel';
     case 'sleep': return `Schlaf bis ${e.end ? e.end.slice(11, 16) : '?'} · Qualität ${e.quality ?? '–'}/5`;
     case 'seizure': return `${e.minutes || '?'} Min · Stärke ${e.intensity ?? '–'}/5${e.trigger ? ' · ' + esc(e.trigger) : ''}`;
     case 'bath': return 'gebadet';
     case 'nextmeal': return `${esc(e.food || '')} ${e.ml ? e.ml + ' ml' : ''}${e.prepared === 'Ja' ? ' · gerichtet' : ''}`;
+    case 'med': return `${esc(e.name || '')}${e.dose ? ' · ' + esc(e.dose) : ''}`;
+    case 'vitals': return [e.weight && `${e.weight} kg`, e.temp && `${e.temp} °C`].filter(Boolean).join(' · ');
+    case 'mood': return `Stimmung ${e.score}/5${e.note ? ' · ' + esc(e.note) : ''}`;
     default: return '';
   }
 }
 
 // ---------- Formulare ----------
 const SCALE = ['1', '2', '3', '4', '5'];
-const FORMS = {
-  meal: { title: 'Mahlzeit', fields: [
-    { n: 'time', l: 'Uhrzeit', t: 'time' },
-    { n: 'food', l: 'Was bekam er?', t: 'text' },
-    { n: 'ml', l: 'Menge (ml)', t: 'number' },
-    { n: 'speed', l: 'Schnelligkeit', t: 'choice', o: ['langsam', 'normal', 'schnell'] },
-    { n: 'reflux', l: 'Rückfluss?', t: 'choice', o: ['Nein', 'Ja'] },
-    { n: 'tolerance', l: 'Gut vertragen?', t: 'choice', o: ['gut', 'mäßig', 'schlecht'] },
-    { n: 'satiety', l: 'Sättigung (1 = hungrig, 5 = satt)', t: 'choice', o: SCALE },
-    { n: 'note', l: 'Notiz', t: 'area' },
-  ] },
-  diaper: { title: 'Windel', fields: [
-    { n: 'time', l: 'Uhrzeit', t: 'time' },
-    { n: 'stool', l: 'Stuhlgang?', t: 'bool' },
-    { n: 'urine', l: 'Pipi?', t: 'bool' },
-    { n: 'note', l: 'Notiz', t: 'area' },
-  ] },
-  sleep: { title: 'Schlaf', fields: [
-    { n: 'start', l: 'Schlafenszeit', t: 'datetime' },
-    { n: 'end', l: 'Aufwachzeit', t: 'datetime' },
-    { n: 'quality', l: 'Schlafqualität nachts (1 = schlecht, 5 = gut)', t: 'choice', o: SCALE },
-    { n: 'note', l: 'Notiz', t: 'area' },
-  ] },
-  seizure: { title: 'Krampf', fields: [
-    { n: 'time', l: 'Uhrzeit', t: 'time' },
-    { n: 'minutes', l: 'Dauer (Minuten)', t: 'number' },
-    { n: 'intensity', l: 'Stärke (1 = leicht, 5 = stark)', t: 'choice', o: SCALE },
-    { n: 'trigger', l: 'Auslöser / Situation', t: 'text' },
-    { n: 'note', l: 'Notiz', t: 'area' },
-  ] },
-  bath: { title: 'Bad', fields: [
-    { n: 'time', l: 'Uhrzeit', t: 'time' },
-    { n: 'note', l: 'Notiz', t: 'area' },
-  ] },
-  nextmeal: { title: 'Nächste Mahlzeit', fields: [
-    { n: 'food', l: 'Was bekommt er als Nächstes?', t: 'text' },
-    { n: 'ml', l: 'Menge (ml)', t: 'number' },
-    { n: 'prepared', l: 'Schon gerichtet?', t: 'choice', o: ['Nein', 'Ja'] },
-  ] },
-};
+
+// Felder pro Eintragstyp (t: time, datetime, range, number, text, area, choice, bool)
+function forms() {
+  const s = store.getSettings();
+  return {
+    meal: { title: 'Mahlzeit', fields: [
+      { n: 'time', l: 'Uhrzeit', t: 'time' },
+      { n: 'food', l: 'Was bekam er?', t: 'text', presets: s.presets },
+      { n: 'ml', l: 'Menge', t: 'range', max: 200 },
+      { n: 'speed', l: 'Schnelligkeit', t: 'choice', o: ['langsam', 'normal', 'schnell'] },
+      { n: 'reflux', l: 'Rückfluss?', t: 'choice', o: ['Nein', 'Ja'] },
+      { n: 'tolerance', l: 'Gut vertragen?', t: 'choice', o: ['gut', 'mäßig', 'schlecht'] },
+      { n: 'satiety', l: 'Sättigung (1 = hungrig, 5 = satt)', t: 'choice', o: SCALE },
+      { n: 'note', l: 'Notiz', t: 'area' },
+    ] },
+    drink: { title: 'Trinken', fields: [
+      { n: 'time', l: 'Uhrzeit', t: 'time' },
+      { n: 'what', l: 'Was?', t: 'choice', o: ['Wasser', 'Tee', 'Sonde spülen', 'Sonstiges'] },
+      { n: 'ml', l: 'Menge', t: 'range', max: 200 },
+    ] },
+    diaper: { title: 'Windel', fields: [
+      { n: 'time', l: 'Uhrzeit', t: 'time' },
+      { n: 'stool', l: 'Stuhlgang?', t: 'bool' },
+      { n: 'urine', l: 'Pipi?', t: 'bool' },
+      { n: 'note', l: 'Notiz', t: 'area' },
+    ] },
+    sleep: { title: 'Schlaf', fields: [
+      { n: 'start', l: 'Schlafenszeit', t: 'datetime' },
+      { n: 'end', l: 'Aufwachzeit', t: 'datetime' },
+      { n: 'quality', l: 'Schlafqualität nachts (1 = schlecht, 5 = gut)', t: 'choice', o: SCALE },
+      { n: 'note', l: 'Notiz', t: 'area' },
+    ] },
+    seizure: { title: 'Krampf', fields: [
+      { n: 'time', l: 'Uhrzeit', t: 'time' },
+      { n: 'minutes', l: 'Dauer (Minuten)', t: 'number' },
+      { n: 'intensity', l: 'Stärke (1 = leicht, 5 = stark)', t: 'choice', o: SCALE },
+      { n: 'trigger', l: 'Auslöser / Situation', t: 'text' },
+      { n: 'note', l: 'Notiz', t: 'area' },
+    ] },
+    bath: { title: 'Bad', fields: [
+      { n: 'time', l: 'Uhrzeit', t: 'time' },
+      { n: 'note', l: 'Notiz', t: 'area' },
+    ] },
+    nextmeal: { title: 'Nächste Mahlzeit', fields: [
+      { n: 'food', l: 'Was bekommt er als Nächstes?', t: 'text', presets: s.presets },
+      { n: 'ml', l: 'Menge', t: 'range', max: 200 },
+      { n: 'prepared', l: 'Schon gerichtet?', t: 'choice', o: ['Nein', 'Ja'] },
+    ] },
+    med: { title: 'Medikament', fields: [
+      { n: 'time', l: 'Uhrzeit', t: 'time' },
+      s.meds.length
+        ? { n: 'name', l: 'Medikament', t: 'choice', o: s.meds.map((m) => m.name) }
+        : { n: 'name', l: 'Medikament', t: 'text' },
+      { n: 'dose', l: 'Dosis', t: 'text' },
+    ] },
+    vitals: { title: 'Messwerte', fields: [
+      { n: 'time', l: 'Uhrzeit', t: 'time' },
+      { n: 'weight', l: 'Gewicht (kg)', t: 'number', step: '0.1' },
+      { n: 'temp', l: 'Temperatur (°C)', t: 'number', step: '0.1' },
+      { n: 'note', l: 'Notiz', t: 'area' },
+    ] },
+    mood: { title: 'Stimmung', fields: [
+      { n: 'time', l: 'Uhrzeit', t: 'time' },
+      { n: 'score', l: 'Allgemeinzustand (1 = schlecht, 5 = sehr gut)', t: 'choice', o: SCALE },
+      { n: 'note', l: 'Notiz', t: 'area' },
+    ] },
+  };
+}
 
 function fieldHtml(f) {
   const id = `f_${f.n}`;
-  if (f.t === 'time') return `<label>${f.l}<input id="${id}" type="time" value="${nowTime()}"></label>`;
-  if (f.t === 'datetime') return `<label>${f.l}<input id="${id}" type="datetime-local" value="${nowDt()}"></label>`;
-  if (f.t === 'number') return `<label>${f.l}<input id="${id}" type="number" inputmode="decimal" min="0"></label>`;
-  if (f.t === 'text') return `<label>${f.l}<input id="${id}" type="text" autocomplete="off"></label>`;
+  // Zeitfelder mit „Jetzt“-Knopf (Einstempeln)
+  if (f.t === 'time' || f.t === 'datetime') {
+    const type = f.t === 'time' ? 'time' : 'datetime-local';
+    const val = f.t === 'time' ? nowTime() : nowDt();
+    return `<div class="lbl"><label for="${id}">${f.l}</label><div class="row"><input id="${id}" type="${type}" value="${val}"><button type="button" class="btn ghost now" data-now="${id}" data-kind="${f.t}">Jetzt</button></div></div>`;
+  }
+  if (f.t === 'range') return `<label>${f.l}: <span class="rv" id="${id}_v">0 ml</span><input id="${id}" type="range" min="0" max="${f.max}" step="5" value="0"></label>`;
+  if (f.t === 'number') return `<label>${f.l}<input id="${id}" type="number" inputmode="decimal" min="0" step="${f.step || 1}"></label>`;
+  if (f.t === 'text') {
+    const chips = f.presets?.length ? `<div class="chips" data-presets="${id}">${f.presets.map((p) => `<button type="button" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : '';
+    return `<label>${f.l}<input id="${id}" type="text" autocomplete="off"></label>${chips}`;
+  }
   if (f.t === 'area') return `<label>${f.l}<textarea id="${id}" rows="2"></textarea></label>`;
   const opts = f.t === 'bool' ? ['Nein', 'Ja'] : f.o;
-  return `<div class="lbl">${f.l}<div class="seg" data-seg="${f.n}">${opts.map((o) => `<button type="button" data-v="${o}">${o}</button>`).join('')}</div></div>`;
+  return `<div class="lbl">${f.l}<div class="seg" data-seg="${f.n}">${opts.map((o) => `<button type="button" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`;
 }
 
 function openForm(type) {
-  const def = FORMS[type];
+  const def = forms()[type];
   dlg.innerHTML = `<form method="dialog"><h2>${def.title}</h2>${def.fields.map(fieldHtml).join('')}
     <div class="row"><button class="btn ghost" value="cancel">Abbrechen</button><button class="btn" id="save" value="ok">Speichern</button></div></form>`;
+
   dlg.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
     b.parentElement.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
     b.classList.add('on');
   }));
+  // „Jetzt“: aktuelle Zeit eintragen
+  dlg.querySelectorAll('[data-now]').forEach((b) => b.addEventListener('click', () => {
+    dlg.querySelector('#' + b.dataset.now).value = b.dataset.kind === 'time' ? nowTime() : nowDt();
+  }));
+  // Schieberegler: Wert anzeigen
+  dlg.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => {
+    dlg.querySelector(`#${r.id}_v`).textContent = `${r.value} ml`;
+  }));
+  // Gespeicherte Mahlzeiten: Klick füllt das Textfeld
+  dlg.querySelectorAll('[data-presets] button').forEach((b) => b.addEventListener('click', () => {
+    dlg.querySelector('#' + b.parentElement.dataset.presets).value = b.dataset.p;
+  }));
+
   dlg.querySelector('#save').addEventListener('click', (ev) => {
     ev.preventDefault();
     const data = {};
@@ -100,6 +155,7 @@ function openForm(type) {
       let v;
       if (f.t === 'choice' || f.t === 'bool') v = dlg.querySelector(`[data-seg="${f.n}"] .on`)?.dataset.v;
       else v = dlg.querySelector(`#f_${f.n}`).value;
+      if (f.t === 'range' && Number(v) === 0) v = undefined; // 0 = nicht angegeben
       if (v !== undefined && v !== '') data[f.n] = f.t === 'bool' ? v === 'Ja' : v;
     }
     saveEntry(type, data);
@@ -119,8 +175,7 @@ function saveEntry(type, d) {
     delete extra.start;
   }
   if (type === 'diaper') { extra.stool = !!d.stool; extra.urine = !!d.urine; }
-  if (extra.ml) extra.ml = Number(extra.ml);
-  if (extra.minutes) extra.minutes = Number(extra.minutes);
+  for (const k of ['ml', 'minutes', 'weight', 'temp', 'score']) if (extra[k] !== undefined) extra[k] = Number(extra[k]);
   store.addEntry(type, { ...extra, ts });
   reschedule();
   render();
@@ -133,19 +188,30 @@ function reschedule() {
 }
 
 // ---------- Ansichten ----------
+const tile = (cls, icon, label, big, small, wide = false) =>
+  `<div class="tile ${cls}${wide ? ' t-wide' : ''}"><span class="ic">${ICONS[icon]}<small>${label}</small></span><b>${big}</b><small>${small}</small></div>`;
+
 function viewHeute() {
   const d = todayStr();
+  const s = store.getSettings();
   const r = dayReport(store, d);
   const entries = store.listEntries({ from: d, to: d });
   const next = store.listEntries({ type: 'nextmeal' }).pop();
   const bathAgo = r.lastBath ? Math.round((new Date(d) - new Date(r.lastBath)) / 864e5) : null;
+  const lastV = store.listEntries({ type: 'vitals' }).pop();
+  const goal = s.drinkGoal ? ` / ${s.drinkGoal} ml` : '';
   return `
-    <section class="card hero"><h1>Lio</h1><p>${fmtDay(d)}</p></section>
+    <section class="card hero"><img src="logo.svg" alt="Lio Logo"><h1>Lio</h1><p>${fmtDay(d)}</p></section>
     <section class="grid2">
-      <div class="tile t-mint"><small>Mahlzeiten</small><b>${r.meals}</b><small>${r.totalMl} ml gesamt</small></div>
-      <div class="tile t-ice"><small>Windeln</small><b>${r.diapers.total}</b><small>Stuhl ${r.diapers.stool} · Pipi ${r.diapers.urine}</small></div>
-      <div class="tile t-lav"><small>Schlaf</small><b>${r.sleep ? (r.sleep.quality ?? '–') + '/5' : '–'}</b><small>letzte Nacht</small></div>
-      <div class="tile t-sun"><small>Zuletzt gebadet</small><b>${bathAgo === null ? '–' : bathAgo === 0 ? 'heute' : 'vor ' + bathAgo + ' T.'}</b><small>Krämpfe heute: ${r.seizures}</small></div>
+      ${tile('t-mint', 'meal', 'Mahlzeiten', r.meals, `${r.totalMl} ml Sonde`)}
+      ${tile('t-teal', 'drink', 'Flüssigkeit', `${r.fluidMl} ml`, `gesamt${goal}`)}
+      ${tile('t-ice', 'diaper', 'Windeln', r.diapers.total, `Stuhl ${r.diapers.stool} · Pipi ${r.diapers.urine}`)}
+      ${tile('t-lav', 'sleep', 'Schlaf', r.sleep ? (r.sleep.quality ?? '–') + '/5' : '–', 'letzte Nacht')}
+      ${tile('t-rose', 'seizure', 'Krämpfe', r.seizures, 'heute')}
+      ${tile('t-sun', 'bath', 'Zuletzt gebadet', bathAgo === null ? '–' : bathAgo === 0 ? 'heute' : 'vor ' + bathAgo + ' T.', '')}
+      ${tile('t-ice', 'med', 'Medikamente', r.meds, s.meds.length ? `von ${s.meds.length} geplant` : 'heute gegeben')}
+      ${tile('t-mint', 'mood', 'Stimmung', r.mood === null ? '–' : r.mood + '/5', 'heute')}
+      ${tile('t-sun', 'vitals', 'Messwerte', lastV ? [lastV.weight && lastV.weight + ' kg', lastV.temp && lastV.temp + ' °C'].filter(Boolean).join(' · ') || '–' : '–', lastV ? lastV.ts.slice(0, 10).split('-').reverse().join('.') : 'noch nichts erfasst', true)}
     </section>
     <section class="card"><h2>Nächste Mahlzeit</h2>
       <p class="muted">${next ? describe(next) : 'Noch nichts geplant.'}</p>
@@ -156,25 +222,25 @@ function viewHeute() {
 }
 
 function viewEintrag() {
+  const btn = (f, icon, label) => `<button class="btn" data-form="${f}">${ICONS[icon]}${label}</button>`;
   return `<section class="card"><h1>Eintrag</h1><p class="muted">Was ist gerade passiert?</p></section>
     <section class="quick">
-      <button class="btn" data-form="meal">Mahlzeit</button>
-      <button class="btn" data-form="diaper">Windel</button>
-      <button class="btn" data-form="sleep">Schlaf</button>
-      <button class="btn" data-form="seizure">Krampf</button>
-      <button class="btn" data-form="bath">Bad</button>
-      <button class="btn" data-form="nextmeal">Nächste Mahlzeit</button>
+      ${btn('meal', 'meal', 'Mahlzeit')}${btn('drink', 'drink', 'Trinken')}
+      ${btn('diaper', 'diaper', 'Windel')}${btn('sleep', 'sleep', 'Schlaf')}
+      ${btn('seizure', 'seizure', 'Krampf')}${btn('bath', 'bath', 'Bad')}
+      ${btn('med', 'med', 'Medikament')}${btn('vitals', 'vitals', 'Messwerte')}
+      ${btn('mood', 'mood', 'Stimmung')}${btn('nextmeal', 'next', 'Nächste Mahlzeit')}
     </section>`;
 }
 
 function viewBerichte() {
   const d = todayStr();
   const w = weekReport(store, d);
-  const max = Math.max(1, ...w.days.map((x) => x.totalMl));
+  const max = Math.max(1, ...w.days.map((x) => x.fluidMl));
   return `<section class="card"><h1>Berichte</h1></section>
     <section class="card"><h2>Heute</h2><p>${esc(dayReport(store, d).text)}</p></section>
-    <section class="card"><h2>Trinkmenge der Woche (Ø ${w.avgMl} ml/Tag)</h2>
-      <div class="bars">${w.days.map((x) => `<div><span>${x.totalMl}</span><i style="height:${Math.round((x.totalMl / max) * 90)}px"></i><span>${new Date(x.date + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short' })}</span></div>`).join('')}</div>
+    <section class="card"><h2>Flüssigkeit der Woche (Ø ${w.avgFluid} ml/Tag)</h2>
+      <div class="bars">${w.days.map((x) => `<div><span>${x.fluidMl}</span><i style="height:${Math.round((x.fluidMl / max) * 90)}px"></i><span>${new Date(x.date + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short' })}</span></div>`).join('')}</div>
       ${w.flags.map((f) => `<p class="flag">${esc(f)}</p>`).join('')}</section>
     <section class="card"><h2>Arztbericht</h2><p class="muted">PDF der letzten 7 Tage zum Teilen oder Ausdrucken.</p>
       <button class="btn" id="pdf">PDF erstellen</button></section>`;
@@ -183,11 +249,20 @@ function viewBerichte() {
 function viewEinstellungen() {
   const s = store.getSettings();
   return `<section class="card"><h1>Einstellungen</h1></section>
+    <section class="card"><h2>Gespeicherte Mahlzeiten</h2>
+      <p class="muted">Erscheinen als Auswahl im Formular „Mahlzeit“.</p>
+      <ul class="list">${s.presets.map((p, i) => `<li><span>${esc(p)}</span><button data-delpreset="${i}" aria-label="Entfernen">×</button></li>`).join('') || '<li class="muted">Noch keine Mahlzeiten gespeichert.</li>'}</ul>
+      <div class="row" style="margin-top:10px"><input id="np" placeholder="z. B. Sondennahrung Standard"><button class="btn now" id="addpreset">Hinzufügen</button></div></section>
+    <section class="card"><h2>Medikamente</h2>
+      <ul class="list">${s.meds.map((m, i) => `<li><span>${esc(m.name)}${m.dose ? ' · ' + esc(m.dose) : ''} · ${esc(m.time)}</span><button data-delmed="${i}" aria-label="Entfernen">×</button></li>`).join('') || '<li class="muted">Noch keine Medikamente.</li>'}</ul>
+      <div style="display:grid;gap:8px;margin-top:10px"><input id="mn" placeholder="Name"><input id="md" placeholder="Dosis (optional)"><div class="row"><input id="mt" type="time" value="08:00"><button class="btn now" id="addmed">Hinzufügen</button></div></div></section>
     <section class="card"><form id="set">
+      <h2>Erinnerungen</h2>
       <div class="lbl">Erinnerungen<div class="seg" data-seg="remindersOn"><button type="button" data-v="1" class="${s.remindersOn ? 'on' : ''}">An</button><button type="button" data-v="0" class="${s.remindersOn ? '' : 'on'}">Aus</button></div></div>
       <label>Mahlzeiten (Uhrzeiten, mit Komma)<input id="s_meals" value="${esc(s.mealTimes.join(', '))}"></label>
       <label>Windel-Erinnerung nach (Stunden)<input id="s_diaper" type="number" min="1" value="${s.diaperHours}"></label>
       <label>Bad-Erinnerung alle (Tage)<input id="s_bath" type="number" min="1" value="${s.bathDays}"></label>
+      <label>Flüssigkeitsziel pro Tag (ml, 0 = keins)<input id="s_goal" type="number" min="0" step="50" value="${s.drinkGoal}"></label>
       <div class="row"><label>Schlafenszeit<input id="s_bed" type="time" value="${s.bedtime}"></label><label>Aufwachzeit<input id="s_wake" type="time" value="${s.wakeup}"></label></div>
       <button class="btn" type="submit">Speichern</button>
     </form></section>
@@ -212,6 +287,35 @@ function bind() {
     const { exportDoctorPdf } = await import('./pdf.js');
     await exportDoctorPdf(store, addDays(todayStr(), -6), todayStr());
   });
+
+  // Einstellungen: Mahlzeiten-Liste und Medikamente
+  const addPreset = view.querySelector('#addpreset');
+  if (addPreset) {
+    addPreset.addEventListener('click', () => {
+      const v = view.querySelector('#np').value.trim();
+      if (!v) return;
+      store.setSettings({ presets: [...store.getSettings().presets, v] });
+      render();
+    });
+    view.querySelectorAll('[data-delpreset]').forEach((b) => b.addEventListener('click', () => {
+      store.setSettings({ presets: store.getSettings().presets.filter((_, i) => i !== Number(b.dataset.delpreset)) });
+      render();
+    }));
+    view.querySelector('#addmed').addEventListener('click', () => {
+      const name = view.querySelector('#mn').value.trim();
+      if (!name) return;
+      const med = { name, dose: view.querySelector('#md').value.trim(), time: view.querySelector('#mt').value || '08:00' };
+      store.setSettings({ meds: [...store.getSettings().meds, med] });
+      reschedule();
+      render();
+    });
+    view.querySelectorAll('[data-delmed]').forEach((b) => b.addEventListener('click', () => {
+      store.setSettings({ meds: store.getSettings().meds.filter((_, i) => i !== Number(b.dataset.delmed)) });
+      reschedule();
+      render();
+    }));
+  }
+
   const set = view.querySelector('#set');
   if (set) {
     set.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
@@ -226,6 +330,7 @@ function bind() {
         mealTimes: times,
         diaperHours: Number(set.querySelector('#s_diaper').value) || 3,
         bathDays: Number(set.querySelector('#s_bath').value) || 3,
+        drinkGoal: Number(set.querySelector('#s_goal').value) || 0,
         bedtime: set.querySelector('#s_bed').value,
         wakeup: set.querySelector('#s_wake').value,
       });
