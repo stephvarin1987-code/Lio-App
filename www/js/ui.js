@@ -36,6 +36,19 @@ function describe(e) {
   }
 }
 
+// Begrüßung je nach Tageszeit
+const greeting = () => { const h = new Date().getHours(); return h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend'; };
+
+// Foto verkleinern (quadratisch zugeschnitten, 320 px) und als JPEG-Text speichern
+async function toAvatar(file) {
+  const bmp = await createImageBitmap(file);
+  const side = Math.min(bmp.width, bmp.height);
+  const c = document.createElement('canvas');
+  c.width = c.height = 320;
+  c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 320, 320);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+
 // ---------- Formulare ----------
 const SCALE = ['1', '2', '3', '4', '5'];
 
@@ -201,17 +214,17 @@ function viewHeute() {
   const lastV = store.listEntries({ type: 'vitals' }).pop();
   const goal = s.drinkGoal ? ` / ${s.drinkGoal} ml` : '';
   return `
-    <section class="card hero"><img src="logo.svg" alt="Lio Logo"><h1>Lio</h1><p>${fmtDay(d)}</p></section>
+    <section class="card hero"><label class="avatar"><img src="${s.photo || 'logo.svg'}" alt="Profilfoto von Lio"><span>+</span><input type="file" accept="image/*" id="photo" aria-label="Profilfoto ändern"></label><h1>${greeting()}, Lio!</h1><p>${fmtDay(d)}</p><button class="btn" data-go="eintrag">Eintrag machen</button></section>
     <section class="grid2">
       ${tile('t-mint', 'meal', 'Mahlzeiten', r.meals, `${r.totalMl} ml Sonde`)}
       ${tile('t-teal', 'drink', 'Flüssigkeit', `${r.fluidMl} ml`, `gesamt${goal}`)}
       ${tile('t-ice', 'diaper', 'Windeln', r.diapers.total, `Stuhl ${r.diapers.stool} · Pipi ${r.diapers.urine}`)}
       ${tile('t-lav', 'sleep', 'Schlaf', r.sleep ? (r.sleep.quality ?? '–') + '/5' : '–', 'letzte Nacht')}
-      ${tile('t-rose', 'seizure', 'Krämpfe', r.seizures, 'heute')}
-      ${tile('t-sun', 'bath', 'Zuletzt gebadet', bathAgo === null ? '–' : bathAgo === 0 ? 'heute' : 'vor ' + bathAgo + ' T.', '')}
+      ${tile('t-wheat', 'seizure', 'Krämpfe', r.seizures, 'heute')}
+      ${tile('t-sage', 'bath', 'Zuletzt gebadet', bathAgo === null ? '–' : bathAgo === 0 ? 'heute' : 'vor ' + bathAgo + ' T.', '')}
       ${tile('t-ice', 'med', 'Medikamente', r.meds, s.meds.length ? `von ${s.meds.length} geplant` : 'heute gegeben')}
-      ${tile('t-mint', 'mood', 'Stimmung', r.mood === null ? '–' : r.mood + '/5', 'heute')}
-      ${tile('t-sun', 'vitals', 'Messwerte', lastV ? [lastV.weight && lastV.weight + ' kg', lastV.temp && lastV.temp + ' °C'].filter(Boolean).join(' · ') || '–' : '–', lastV ? lastV.ts.slice(0, 10).split('-').reverse().join('.') : 'noch nichts erfasst', true)}
+      ${tile('t-sun', 'mood', 'Stimmung', r.mood === null ? '–' : r.mood + '/5', 'heute')}
+      ${tile('t-wheat', 'vitals', 'Messwerte', lastV ? [lastV.weight && lastV.weight + ' kg', lastV.temp && lastV.temp + ' °C'].filter(Boolean).join(' · ') || '–' : '–', lastV ? lastV.ts.slice(0, 10).split('-').reverse().join('.') : 'noch nichts erfasst', true)}
     </section>
     <section class="card"><h2>Nächste Mahlzeit</h2>
       <p class="muted">${next ? describe(next) : 'Noch nichts geplant.'}</p>
@@ -249,6 +262,9 @@ function viewBerichte() {
 function viewEinstellungen() {
   const s = store.getSettings();
   return `<section class="card"><h1>Einstellungen</h1></section>
+    <section class="card"><h2>Profilfoto</h2>
+      <div class="photo-row"><img src="${s.photo || 'logo.svg'}" alt="Profilfoto">
+        <div class="row"><label class="btn ghost" style="text-align:center">Foto wählen<input type="file" accept="image/*" id="photo2" hidden></label>${s.photo ? '<button class="btn ghost" id="rmphoto">Entfernen</button>' : ''}</div></div></section>
     <section class="card"><h2>Gespeicherte Mahlzeiten</h2>
       <p class="muted">Erscheinen als Auswahl im Formular „Mahlzeit“.</p>
       <ul class="list">${s.presets.map((p, i) => `<li><span>${esc(p)}</span><button data-delpreset="${i}" aria-label="Entfernen">×</button></li>`).join('') || '<li class="muted">Noch keine Mahlzeiten gespeichert.</li>'}</ul>
@@ -282,6 +298,18 @@ function bind() {
   view.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
     if (confirm('Diesen Eintrag löschen?')) { store.deleteEntry(b.dataset.del); reschedule(); render(); }
   }));
+  view.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.go; render(); window.scrollTo(0, 0); }));
+  // Profilfoto wählen (Heute-Kopf oder Einstellungen)
+  for (const id of ['#photo', '#photo2']) {
+    const inp = view.querySelector(id);
+    if (inp) inp.addEventListener('change', async () => {
+      if (!inp.files[0]) return;
+      try { store.setSettings({ photo: await toAvatar(inp.files[0]) }); render(); }
+      catch { alert('Das Foto konnte nicht geladen werden.'); }
+    });
+  }
+  const rm = view.querySelector('#rmphoto');
+  if (rm) rm.addEventListener('click', () => { store.setSettings({ photo: '' }); render(); });
   const pdf = view.querySelector('#pdf');
   if (pdf) pdf.addEventListener('click', async () => {
     const { exportDoctorPdf } = await import('./pdf.js');

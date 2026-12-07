@@ -57,3 +57,10 @@ test('réglages : repas types et médicaments vides par défaut', () => {
   assert.deepEqual(s.getSettings().meds, []);
   assert.equal(s.getSettings().drinkGoal, 0);
 });
+
+test('réglages : photo vide par défaut, modifiable', () => {
+  const s = createStore(mem());
+  assert.equal(s.getSettings().photo, '');
+  s.setSettings({ photo: 'data:image/jpeg;base64,AAA' });
+  assert.equal(s.getSettings().photo, 'data:image/jpeg;base64,AAA');
+});

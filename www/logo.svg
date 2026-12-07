@@ -1,3 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3f5873"/><stop offset="1" stop-color="#22364a"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#g)"/><path d="M512 800 C300 640 230 520 230 420 C230 330 295 270 375 270 C440 270 485 305 512 355 C539 305 584 270 649 270 C729 270 794 330 794 420 C794 520 724 640 512 800 Z" fill="#e4f0f7"/>
-<path d="M512 400 C512 400 590 480 590 545 C590 590 556 622 512 622 C468 622 434 590 434 545 C434 480 512 400 512 400 Z" fill="#4f9ea3"/>
-<path d="M480 540 C480 565 495 582 515 585" stroke="#e4f0f7" stroke-width="14" stroke-linecap="round" fill="none"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dcefe2"/><stop offset="1" stop-color="#a9cfba"/></linearGradient>
+<radialGradient id="heart" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#d9eefa"/><stop offset=".45" stop-color="#8dc3e3"/><stop offset="1" stop-color="#4f8fb8"/></radialGradient>
+<radialGradient id="drop" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#fff4c4"/><stop offset=".5" stop-color="#f7d675"/><stop offset="1" stop-color="#dba93b"/></radialGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="28" stdDeviation="22" flood-color="#2d5b49" flood-opacity=".38"/></filter>
+<filter id="sh2" x="-40%" y="-40%" width="180%" height="200%"><feDropShadow dx="0" dy="12" stdDeviation="9" flood-color="#7a5b12" flood-opacity=".35"/></filter>
+<filter id="bl"><feGaussianBlur stdDeviation="9"/></filter>
+</defs><rect width="1024" height="1024" fill="url(#bg)"/><ellipse cx="300" cy="170" rx="360" ry="180" fill="#fff" opacity=".25" filter="url(#bl)"/><g filter="url(#sh)"><path d="M512 810 C290 650 215 525 215 420 C215 325 285 262 368 262 C436 262 487 300 512 352 C537 300 588 262 656 262 C739 262 809 325 809 420 C809 525 734 650 512 810 Z" fill="url(#heart)"/></g>
+<path d="M512 810 C290 650 215 525 215 420 C215 325 285 262 368 262 C436 262 487 300 512 352 C537 300 588 262 656 262 C739 262 809 325 809 420 C809 525 734 650 512 810 Z" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="6"/>
+<ellipse cx="372" cy="360" rx="92" ry="52" transform="rotate(-28 372 360)" fill="#fff" opacity=".55" filter="url(#bl)"/>
+<g filter="url(#sh2)"><path d="M512 392 C512 392 598 476 598 548 C598 597 560 632 512 632 C464 632 426 597 426 548 C426 476 512 392 512 392 Z" fill="url(#drop)"/></g>
+<ellipse cx="480" cy="512" rx="20" ry="38" transform="rotate(18 480 512)" fill="#fff" opacity=".7" filter="url(#bl)"/></svg>

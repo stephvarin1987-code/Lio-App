@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = {
   remindersOn: true,
   presets: [],         // repas types (noms) utilisables dans le formulaire Mahlzeit
   meds: [],            // médicaments [{name, dose, time}]
+  photo: '',           // photo de profil de Lio (data URL JPEG 320 px)
   drinkGoal: 0,        // objectif de liquides par jour en ml (0 = aucun)
 };
 
